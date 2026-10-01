@@ -3,16 +3,19 @@ from __future__ import annotations
 import glob
 import os
 import fcntl
+import math
 from datetime import datetime
 from pathlib import Path
 
 from xbox_drive_config import (
     CANABLE_PORT_HINTS,
+    DEFAULT_MIN_TRACK_PWM_PERCENT,
     DEFAULT_MOVING_INNER_RATIO,
     DEFAULT_MAX_ANGULAR_RADPS,
     DEFAULT_MAX_LINEAR_MPS,
     DEFAULT_MAX_TRACK_SPEED_MPS,
     DEFAULT_TRACK_GAUGE_M,
+    DEFAULT_TRACK_ZERO_DEADBAND_MPS,
     FALLBACK_STM_UART_PORTS,
     FRAME_HEADER_0,
     FRAME_HEADER_1,
@@ -211,6 +214,78 @@ def limit_twist_to_track_speed(
     return linear_mps, angular_radps, left_mps, right_mps
 
 
+def apply_track_pwm_floor(
+    left_mps: float,
+    right_mps: float,
+    max_track_speed_mps: float = DEFAULT_MAX_TRACK_SPEED_MPS,
+    min_track_pwm_percent: float = DEFAULT_MIN_TRACK_PWM_PERCENT,
+    track_zero_deadband_mps: float = DEFAULT_TRACK_ZERO_DEADBAND_MPS,
+) -> tuple[float, float]:
+    """Keep moving tracks above breakaway while preserving their ratio."""
+    max_track_speed_mps = max(0.01, max_track_speed_mps)
+    min_track_pwm_percent = clamp_float(min_track_pwm_percent, 0.0, 100.0)
+    min_track_speed_mps = (
+        max_track_speed_mps * min_track_pwm_percent / 100.0
+    )
+
+    if abs(left_mps) <= track_zero_deadband_mps:
+        left_mps = 0.0
+    if abs(right_mps) <= track_zero_deadband_mps:
+        right_mps = 0.0
+
+    moving_speeds = [
+        abs(track_mps)
+        for track_mps in (left_mps, right_mps)
+        if track_mps != 0.0
+    ]
+    if not moving_speeds or min_track_speed_mps <= 0.0:
+        return left_mps, right_mps
+
+    slowest_mps = min(moving_speeds)
+    if slowest_mps >= min_track_speed_mps:
+        return left_mps, right_mps
+
+    scale = min_track_speed_mps / slowest_mps
+    scaled_left_mps = left_mps * scale
+    scaled_right_mps = right_mps * scale
+    if max(abs(scaled_left_mps), abs(scaled_right_mps)) <= max_track_speed_mps:
+        return scaled_left_mps, scaled_right_mps
+
+    if left_mps * right_mps > 0.0:
+        # Flooring both same-direction tracks independently would make a tight
+        # requested curve almost straight.  Keep the outer track above the
+        # motor breakaway floor and stop the slower inner track instead.
+        if abs(left_mps) < abs(right_mps):
+            return 0.0, math.copysign(
+                clamp_float(
+                    abs(right_mps),
+                    min_track_speed_mps,
+                    max_track_speed_mps,
+                ),
+                right_mps,
+            )
+        return math.copysign(
+            clamp_float(
+                abs(left_mps),
+                min_track_speed_mps,
+                max_track_speed_mps,
+            ),
+            left_mps,
+        ), 0.0
+
+    def clamp_moving_track(track_mps: float) -> float:
+        if track_mps == 0.0:
+            return 0.0
+        magnitude = clamp_float(
+            abs(track_mps),
+            min_track_speed_mps,
+            max_track_speed_mps,
+        )
+        return magnitude if track_mps > 0.0 else -magnitude
+
+    return clamp_moving_track(left_mps), clamp_moving_track(right_mps)
+
+
 def joystick_to_drive_targets(
     throttle: float,
     steer: float,
@@ -219,6 +294,8 @@ def joystick_to_drive_targets(
     track_gauge_m: float = DEFAULT_TRACK_GAUGE_M,
     max_track_speed_mps: float = DEFAULT_MAX_TRACK_SPEED_MPS,
     moving_inner_ratio: float = DEFAULT_MOVING_INNER_RATIO,
+    min_track_pwm_percent: float = DEFAULT_MIN_TRACK_PWM_PERCENT,
+    track_zero_deadband_mps: float = DEFAULT_TRACK_ZERO_DEADBAND_MPS,
 ) -> tuple[float, float, float, float]:
     throttle = clamp_float(throttle, -1.0, 1.0)
     steer = clamp_float(steer, -1.0, 1.0)
@@ -230,12 +307,25 @@ def joystick_to_drive_targets(
             max_linear_mps,
             max_angular_radps,
         )
-        return limit_twist_to_track_speed(
+        linear_mps, angular_radps, left_mps, right_mps = limit_twist_to_track_speed(
             linear_mps,
             angular_radps,
             track_gauge_m,
             max_track_speed_mps,
         )
+        left_mps, right_mps = apply_track_pwm_floor(
+            left_mps,
+            right_mps,
+            max_track_speed_mps,
+            min_track_pwm_percent,
+            track_zero_deadband_mps,
+        )
+        linear_mps = (left_mps + right_mps) / 2.0
+        angular_radps = (
+            (right_mps - left_mps) / track_gauge_m
+            if track_gauge_m > 0.0 else 0.0
+        )
+        return linear_mps, angular_radps, left_mps, right_mps
 
     outer_mps = throttle * max_linear_mps
     minimum_ratio = clamp_float(moving_inner_ratio, 0.0, 1.0)
@@ -255,6 +345,14 @@ def joystick_to_drive_targets(
         scale = max_track_speed_mps / peak_track_speed_mps
         left_mps *= scale
         right_mps *= scale
+
+    left_mps, right_mps = apply_track_pwm_floor(
+        left_mps,
+        right_mps,
+        max_track_speed_mps,
+        min_track_pwm_percent,
+        track_zero_deadband_mps,
+    )
 
     linear_mps = (left_mps + right_mps) / 2.0
     if track_gauge_m > 0.0:

@@ -4,7 +4,22 @@ tools/logs/
 build/
 /venv
 __pycache__/
+.pytest_cache/
 *.pyc
 *.su
-.idea/pySourceRootDetection.xml
+.idea/
+.vscode/
+.claude/
 /logs/
+*.log
+
+# Local credentials and signing material must never be committed.
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx

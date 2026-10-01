@@ -148,7 +148,7 @@ STM32CubeIDE에서 프로젝트를 열어 빌드·플래시해도 됩니다.
 `tools/`에 하드웨어 점검용 스크립트가 있습니다.
 
 ```bash
-./run_xbox_uart_drive.sh          # Xbox 패드로 UART 오픈루프 주행
+./run_xbox_uart_drive.sh          # Xbox 패드로 UART 주행(PID 피드백)
 python xbox_uart_can_telemetry.py # CAN 텔레메트리 실시간 모니터
 ```
 

@@ -37,6 +37,7 @@ except ImportError as exc:
     ) from exc
 
 from xbox_drive_config import (  # noqa: E402
+    DEFAULT_MIN_TRACK_PWM_PERCENT,
     DEFAULT_MOVING_INNER_RATIO,
     DEFAULT_MAX_ANGULAR_RADPS,
     DEFAULT_MAX_LINEAR_MPS,
@@ -542,6 +543,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--track-gauge", type=float, default=DEFAULT_TRACK_GAUGE_M, help="Effective distance between left/right track centers in meters")
     parser.add_argument("--max-track-speed", type=float, default=DEFAULT_MAX_TRACK_SPEED_MPS, help="Track speed that maps to 100 percent duty")
     parser.add_argument("--moving-inner-ratio", type=float, default=DEFAULT_MOVING_INNER_RATIO, help="Minimum inside/outside track speed ratio while translating and steering")
+    parser.add_argument("--min-track-pwm-percent", type=float, default=DEFAULT_MIN_TRACK_PWM_PERCENT, help="Minimum PWM percent for each moving track")
     parser.add_argument("--track-contact-length", type=float, default=DEFAULT_TRACK_CONTACT_LENGTH_M, help="Track ground contact length in meters")
     parser.add_argument("--track-belt-width", type=float, default=DEFAULT_TRACK_BELT_WIDTH_M, help="Track belt width in meters")
     return parser.parse_args()
@@ -604,13 +606,15 @@ def main() -> int:
         f"Speed limits: linear={args.max_linear:.2f}m/s, "
         f"spin_angular={args.max_angular:.2f}rad/s, "
         f"track={args.max_track_speed:.2f}m/s, "
-        f"moving_inner_ratio={args.moving_inner_ratio:.2f}"
+        f"moving_inner_ratio={args.moving_inner_ratio:.2f}, "
+        f"min_track_pwm={args.min_track_pwm_percent:.1f}%"
     )
     session_log.write(
         "INFO",
         f"uart={serial_port_description(control_port)} baud={args.baud} protocol={args.protocol} "
         f"limits linear={args.max_linear:.2f} spin_angular={args.max_angular:.2f} "
-        f"track={args.max_track_speed:.2f} moving_inner_ratio={args.moving_inner_ratio:.2f}",
+        f"track={args.max_track_speed:.2f} moving_inner_ratio={args.moving_inner_ratio:.2f} "
+        f"min_track_pwm={args.min_track_pwm_percent:.1f}%",
     )
     print("Press Ctrl+C to stop.")
 
@@ -643,6 +647,7 @@ def main() -> int:
                 args.track_gauge,
                 args.max_track_speed,
                 args.moving_inner_ratio,
+                args.min_track_pwm_percent,
             )
             motion_code, duty, curve_ratio, left_mix, right_mix = track_speeds_to_uart_packet(
                 left_mps,

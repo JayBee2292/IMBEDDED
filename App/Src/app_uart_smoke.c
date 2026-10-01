@@ -11,7 +11,9 @@
 
 enum {
     APP_UART_SMOKE_UPDATE_MS = 20U,
-    APP_UART_SMOKE_PRINT_MS = 200U,
+    /* PID tuning trace: match the 20 Hz telemetry view closely enough to
+     * measure rise time, overshoot, and left/right tracking error. */
+    APP_UART_SMOKE_PRINT_MS = 50U,
     APP_UART_SMOKE_DEFAULT_DUTY_PERCENT = 35,
     APP_UART_SMOKE_DUTY_STEP_PERCENT = 5,
     APP_UART_SMOKE_MIN_DUTY_PERCENT = 5,
@@ -29,8 +31,8 @@ enum {
 };
 
 #define APP_UART_SMOKE_MAX_TRACK_SPEED_MPS 0.60f
-#define APP_UART_SMOKE_PID_KP 35.0f
-#define APP_UART_SMOKE_PID_KI 12.0f
+#define APP_UART_SMOKE_PID_KP 100.0f
+#define APP_UART_SMOKE_PID_KI 60.0f
 #define APP_UART_SMOKE_PID_KD 0.0f
 #define APP_UART_SMOKE_PID_CORRECTION_LIMIT_PERCENT 35.0f
 #define APP_UART_SMOKE_PID_INTEGRAL_LIMIT 1.0f
@@ -38,7 +40,7 @@ enum {
 #define APP_UART_SMOKE_FEEDBACK_SIGN_DEADBAND_MPS 0.03f
 /* 0: PID 없는 open-loop smoke test. UART DMA parser는 정상 런타임과 동일하게 사용합니다.
  * 1: 엔코더 피드백 기반 PID speed control. */
-#define APP_UART_SMOKE_USE_PID 0
+#define APP_UART_SMOKE_USE_PID 1
 
 typedef enum {
     APP_UART_SMOKE_PACKET_STOP = 0,

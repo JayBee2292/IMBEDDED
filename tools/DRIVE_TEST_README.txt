@@ -15,12 +15,19 @@ Purpose:
 - Left stick Y and right stick X can be used at the same time.
 - While moving and steering, the inside track keeps moving in the travel direction.
 - MOVING_INNER_RATIO sets the minimum inside/outside speed ratio at full steering.
+- The default ratio is 0.50: full steering commands 50:100 and half steering
+  commands 75:100.
+- Each moving track is kept at PWM 50 percent or higher. Lower commands scale
+  both tracks together so the steering ratio is retained. If a very tight
+  ratio cannot fit below 100 percent, the inner track stops for a predictable
+  single-track pivot instead of distorting the command into a wide curve.
 - While stopped, right stick X still commands opposite tracks for rotate-in-place.
 - The selected track speeds are converted to body velocity v,w for transmission.
 - v,w is sent directly to STM with the UART CMD_TWIST packet.
 - STM runs differential/skid-steer inverse kinematics.
-- PID speed control is implemented, but the currently tested firmware build is
-  configured for OPENLOOP operation with APP_UART_SMOKE_USE_PID=0.
+- PID speed control is enabled in the current UART smoke firmware with
+  APP_UART_SMOKE_USE_PID=1 (Kp=100, Ki=60, Kd=0). Use it only when all encoder
+  channels are healthy because the controller depends on wheel feedback.
 - Left stick X is ignored so forward/backward driving is stable.
 
 Default tracked-wheel geometry:
@@ -70,7 +77,8 @@ Override speed/geometry defaults:
   MAX_ANGULAR=2.67 \
   TRACK_GAUGE=0.45 \
   MAX_TRACK_SPEED=0.40 \
-  MOVING_INNER_RATIO=0.40 \
+  MOVING_INNER_RATIO=0.50 \
+  MIN_TRACK_PWM_PERCENT=50.0 \
   TRACK_CONTACT_LENGTH=0.26 \
   TRACK_BELT_WIDTH=0.075 \
   ./run_xbox_uart_drive.sh /dev/ttyACM1
@@ -93,7 +101,8 @@ Manual run:
     --max-angular 2.67 \
     --track-gauge 0.45 \
     --max-track-speed 0.60 \
-    --moving-inner-ratio 0.40 \
+    --moving-inner-ratio 0.50 \
+    --min-track-pwm-percent 50.0 \
     --track-contact-length 0.26 \
     --track-belt-width 0.075
 
